@@ -10,7 +10,7 @@ RESPONSABILIDAD: Reproductor de cartelería: modo NORMAL (carrusel con
                  marcos). Refresco cada 60 s por hash comparado +
                  respaldo offline en localStorage. WakeLock para no
                  dormir la pantalla.
-VERSIÓN:         1.0
+VERSIÓN:         1.1
 DEPENDENCIAS:    Player_CSS.html (estilos), Index.html (GAS: inyecta
                  window.BANNERGO_TV) o index.html (Pages: querystring
                  ?tv=N y window.BANNERGO_DATA_URL), backend
@@ -30,6 +30,14 @@ aquí solo se consume; (5) avisa en el badge la causa real del error
 (BD sin pestaña, imagen que no carga, sin conexión). JavaScript
 conservador (ES5) a propósito: los navegadores nativos de los Smart
 TV son viejos.
+R2: fix del badge engañoso (hallazgo del arnés, con orden del dueño):
+el conteo de «Sincronizado · N pieza(s)» pasa de piezas GLOBALES a
+piezas montadas en ESTE TV y deja de pisar el aviso fijo «Sin piezas
+NORMAL para este TV» (antes: pantalla negra con badge aparentemente
+sano). montar() devuelve cuántas piezas montó para este TV; si es 0,
+el aviso fijo con la causa queda puesto y no se sobrescribe. Sin
+cambios de mecánica: hash 60 s, respaldo localStorage y recorrido
+PANORAMICO intactos.
 ════════════════════════════════════════════════════════════════════*/
 
 (function () {
@@ -98,8 +106,12 @@ TV son viejos.
     if (nuevoHash === hashActual) return;
     hashActual = nuevoHash;
     try { localStorage.setItem(CLAVE_RESPALDO, nuevoHash); } catch (e) {}
-    montar(datos.items);
-    avisar('Sincronizado · ' + datos.items.length + ' pieza(s)');
+    var montadas = montar(datos.items);
+    // R2: cuenta las piezas de ESTE TV; si montó 0, el aviso fijo con
+    // la causa ya quedó puesto por montar() y no se pisa.
+    if (montadas > 0) {
+      avisar('Sincronizado · ' + montadas + ' pieza(s)');
+    }
   }
 
   // ── Respaldo offline: localStorage si el /exec no responde
@@ -118,7 +130,8 @@ TV son viejos.
     avisar('Sin conexión con la BD', true);
   }
 
-  // ── Montaje: primero PANORAMICO (domina la pared), luego NORMAL
+  // ── Montaje: primero PANORAMICO (domina la pared), luego NORMAL.
+  //    Devuelve cuántas piezas montó para ESTE TV (R2: para el badge).
   function montar(items) {
     clearTimeout(slideTimer);
     if (panoAnim) cancelAnimationFrame(panoAnim);
@@ -130,7 +143,7 @@ TV son viejos.
     }
     if (pano) {
       montarPanoramico(pano);
-      return;
+      return 1;
     }
 
     var slides = [];
@@ -138,6 +151,7 @@ TV son viejos.
       if (items[j].modo === 'NORMAL' && pantallaIncluida(items[j])) slides.push(items[j]);
     }
     montarSlides(slides);
+    return slides.length;
   }
 
   // ── MODO PANORAMICO: un banner recorre la fila sincronizado por

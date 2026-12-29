@@ -5,9 +5,16 @@ PROYECTO:        INGeniusCloud | BannerGo
 RESPONSABILIDAD: Entrada del player de PRODUCCIÓN en GitHub Pages:
                  lee el TV del querystring (?tv=1..5), carga los
                  espejos css/js y consume la API JSONP del /exec.
-VERSIÓN:         1.0
+VERSIÓN:         1.1
 DEPENDENCIAS:    css/Player_CSS.css, js/Player_Script.js,
                  la URL /exec del modelo GAS (pegada abajo)
+
+NOTAS:
+R2: la lectura del ?tv=N pasa de URLSearchParams (ES6+, ausente en
+navegadores de TV viejos) a parseo por regex ES5. Hallazgo del arnés
+con orden del dueño: si la línea truena, BANNERGO_TV queda sin definir
+y todos los TV caían a TV 1 (pared completa mostrando lo mismo). Los
+TV del dueño son 2018+ (raro que falle): el cambio es blindaje.
 ═════════════════════════════════════════════════════════════════════
 -->
 <!DOCTYPE html>
@@ -27,7 +34,12 @@ DEPENDENCIAS:    css/Player_CSS.css, js/Player_Script.js,
 
   <script>
     // PRODUCCIÓN: los TV abren esta página (?tv=1..5) — decisión del dueño
-    window.BANNERGO_TV = new URLSearchParams(location.search).get('tv') || '1';
+    // R2: parseo ES5 por regex (antes URLSearchParams, ES6+): en un
+    // navegador de TV viejo la línea truena, BANNERGO_TV queda sin
+    // definir y TODOS los TV caían a TV 1. TVs del dueño: 2018+;
+    // el cambio es blindaje a costo cero.
+    var mTv = String(location.search || '').match(/[?&]tv=(\d+)/);
+    window.BANNERGO_TV = mTv ? mTv[1] : '1';
 
     // PEGA AQUÍ tu URL /exec del modelo GAS (la misma que probaste en la
     // PC, SIN el ?tv=N del final). Ejemplo:
