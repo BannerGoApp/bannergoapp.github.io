@@ -1,0 +1,39 @@
+<!--
+═════════════════════════════════════════════════════════════════════
+ARCHIVO:         index.html
+PROYECTO:        INGeniusCloud | BannerGo
+RESPONSABILIDAD: Entrada del player de PRODUCCIÓN en GitHub Pages:
+                 lee el TV del querystring (?tv=1..5), carga los
+                 espejos css/js y consume la API JSONP del /exec.
+VERSIÓN:         1.0
+DEPENDENCIAS:    css/Player_CSS.css, js/Player_Script.js,
+                 la URL /exec del modelo GAS (pegada abajo)
+═════════════════════════════════════════════════════════════════════
+-->
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>BannerGo · Smart TV Signage</title>
+  <link rel="stylesheet" href="css/Player_CSS.css">
+</head>
+<body>
+  <div id="slide-container"></div>
+  <div id="pano-container">
+    <img id="pano-img" src="" alt="Banner panorámico">
+  </div>
+  <div id="status-badge">Conectando…</div>
+
+  <script>
+    // PRODUCCIÓN: los TV abren esta página (?tv=1..5) — decisión del dueño
+    window.BANNERGO_TV = new URLSearchParams(location.search).get('tv') || '1';
+
+    // PEGA AQUÍ tu URL /exec del modelo GAS (la misma que probaste en la
+    // PC, SIN el ?tv=N del final). Ejemplo:
+    // window.BANNERGO_DATA_URL = 'https://script.google.com/macros/s/XXXX/exec';
+    window.BANNERGO_DATA_URL = 'PEGA_AQUI_TU_URL_EXEC';
+  </script>
+  <script src="js/Player_Script.js"></script>
+</body>
+</html>

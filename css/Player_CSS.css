@@ -1,0 +1,84 @@
+/*════════════════════════════════════════════════════════════════════
+
+ARCHIVO:         Player_CSS.html
+ESPEJO GITHUB:   github/css/Player_CSS.css (subir a GitHub Pages; editar en GAS y pegar el contenido)
+PROYECTO:        INGeniusCloud | BannerGo
+RESPONSABILIDAD: Estilos del reproductor: lienzo negro a pantalla
+                 completa sin scroll ni cursor, crossfade de las
+                 diapositivas NORMAL, imagen panorámica sin límites
+                 y badge de estado abajo a la derecha.
+VERSIÓN:         1.0
+DEPENDENCIAS:    Player_Script.html (usa #slide-container, .slide,
+                 #pano-container, #pano-img, #status-badge)
+
+NOTAS:
+R1: nace con el proyecto. Base del archivo de la IA proponente:
+fondo negro (sin flash blanco), cursor none para el kiosco de TV,
+transición de crossfade 0.8 s de la semilla y la imagen panorámica
+con height fija y width libre (el recorrido lo maneja el script con
+transform). Sin marcos ni bordes: el marco va EN el diseño del
+banner (MARCOPX lo compensa el recorrido, no el CSS).
+════════════════════════════════════════════════════════════════════*/
+
+/* Lienzo completo: negro, sin scroll, sin cursor (kiosco de TV) */
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body {
+  width: 100%;
+  height: 100%;
+  background-color: #000;
+  overflow: hidden;
+  cursor: none;
+  font-family: system-ui, sans-serif;
+}
+
+/* MODO NORMAL: diapositivas apiladas con crossfade 0.8 s (semilla) */
+#slide-container {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background-color: #000;
+}
+.slide {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 0.8s ease-in-out;
+}
+.slide.active { opacity: 1; }
+
+/* MODO PANORAMICO: imagen alta 100vh y ancho libre; el recorrido
+   lo maneja el script con transform (sin límites de contenedor) */
+#pano-container {
+  display: none;
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  overflow: hidden;
+  background-color: #000;
+}
+#pano-img {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 100vh;
+  width: auto;
+  max-width: none;
+  will-change: transform;
+}
+
+/* Badge de estado temporal (TV N | mensaje) abajo a la derecha */
+#status-badge {
+  position: fixed;
+  bottom: 12px;
+  right: 12px;
+  background: rgba(0, 0, 0, 0.75);
+  color: #0f0;
+  padding: 6px 12px;
+  border-radius: 6px;
+  font-size: 14px;
+  z-index: 999;
+  transition: opacity 1s;
+}
