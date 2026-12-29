@@ -10,7 +10,7 @@ RESPONSABILIDAD: Reproductor de cartelería: modo NORMAL (carrusel con
                  marcos). Refresco cada 60 s por hash comparado +
                  respaldo offline en localStorage. WakeLock para no
                  dormir la pantalla.
-VERSIÓN:         1.1
+VERSIÓN:         1.2
 DEPENDENCIAS:    Player_CSS.html (estilos), Index.html (GAS: inyecta
                  window.BANNERGO_TV) o index.html (Pages: querystring
                  ?tv=N y window.BANNERGO_DATA_URL), backend
@@ -38,6 +38,19 @@ sano). montar() devuelve cuántas piezas montó para este TV; si es 0,
 el aviso fijo con la causa queda puesto y no se sobrescribe. Sin
 cambios de mecánica: hash 60 s, respaldo localStorage y recorrido
 PANORAMICO intactos.
+R4: se ve la pieza SIEMPRE (orden del dueño: «corrige para que se
+vea el video o la imagen», tras pantalla negra medida en su /exec):
+(1) si la imagen PANORAMICO es más chica que la pared, se repite en
+banda (clones .pano-clon) para que no haya pared vacía — caso del
+dueño: foto de 1600x900 en pared de 5 TV, la mecánica de la semilla
+la dejaba fuera de pantalla la mayor parte del ciclo (medido: cada
+TV negro ~83% del ciclo, la imagen entra al TV 1 a los ~65 s);
+(2) soporte de vídeo por item.tipo que arma el backend con el MIME
+de Drive: NORMAL reproduce <video> mudo en bucle (solo la pieza
+activa se reproduce) y PANORAMICO sincroniza el currentTime por
+reloj global con corrección de deriva. Mecánica de la semilla
+intacta (hash 60 s, localStorage, crossfade 0.8 s, compensación de
+marcos, ES5).
 ════════════════════════════════════════════════════════════════════*/
 
 (function () {
@@ -54,6 +67,7 @@ PANORAMICO intactos.
   var hashActual = '';
   var slideTimer = null;
   var panoAnim = null;
+  var panoClones = [];   // R4: clones de la banda panorámica (imagen o vídeo)
 
   var $badge = document.getElementById('status-badge');
   var $slides = document.getElementById('slide-container');
@@ -136,6 +150,11 @@ PANORAMICO intactos.
     clearTimeout(slideTimer);
     if (panoAnim) cancelAnimationFrame(panoAnim);
     panoAnim = null;
+    // R4: fuera la banda anterior (clones de imagen o de vídeo pano)
+    for (var n = 0; n < panoClones.length; n++) {
+      if (panoClones[n].parentNode) panoClones[n].parentNode.removeChild(panoClones[n]);
+    }
+    panoClones = [];
 
     var pano = null;
     for (var i = 0; i < items.length; i++) {
@@ -156,18 +175,42 @@ PANORAMICO intactos.
 
   // ── MODO PANORAMICO: un banner recorre la fila sincronizado por
   //    reloj global (Date.now) con compensación física de marcos.
+  //    R4: si la imagen es más chica que la pared, se repite en banda
+  //    (clones .pano-clon) para que no haya pared vacía.
   function montarPanoramico(item) {
     $slides.style.display = 'none';
     $panoBox.style.display = 'block';
 
-    $panoImg.onload = function () {
+    if (item.tipo === 'video') {
+      montarPanoVideo(item);
+      return;
+    }
+
+    $panoImg.style.display = 'block';
+
+    var bandaMontada = false;   // R4: contra el doble montaje (guard + onload)
+    function montarBanda() {
+      if (bandaMontada) return;
+      bandaMontada = true;
       var screenW = window.innerWidth;
       var bezelPx = item.marco || 0;
       var velocidad = item.velocidad || 100;
       var anchoPared = (screenW * TOTAL_TVS) + (bezelPx * (TOTAL_TVS - 1));
       var offsetTv = TV_INDEX * (screenW + bezelPx);
-      var anchoImg = $panoImg.offsetWidth;
-      var distancia = anchoPared + anchoImg;
+      var anchoImg = $panoImg.offsetWidth || screenW;
+
+      // R4: repetir la imagen hasta cubrir la pared (banda continua)
+      var copias = Math.max(1, Math.ceil(anchoPared / anchoImg));
+      for (var c = 1; c < copias; c++) {
+        var clon = document.createElement('img');
+        clon.src = $panoImg.src;
+        clon.alt = '';
+        clon.className = 'pano-clon';
+        $panoBox.appendChild(clon);
+        panoClones.push(clon);
+      }
+      var anchoBanda = copias * anchoImg;
+      var distancia = anchoPared + anchoBanda;
 
       function animar() {
         var ahora = Date.now() / 1000;
@@ -175,14 +218,97 @@ PANORAMICO intactos.
         var globalX = anchoPared - recorrido;
         var localX = globalX - offsetTv;
         $panoImg.style.transform = 'translate3d(' + localX + 'px, 0, 0)';
+        for (var k = 0; k < panoClones.length; k++) {
+          panoClones[k].style.transform = 'translate3d(' + (localX + (k + 1) * anchoImg) + 'px, 0, 0)';
+        }
         panoAnim = requestAnimationFrame(animar);
       }
       animar();
-    };
+    }
+
+    $panoImg.onload = montarBanda;
     $panoImg.onerror = function () {
       avisar('Imagen panorámica no carga: ' + item.archivo, true);
     };
     $panoImg.src = item.url;
+    if ($panoImg.complete && $panoImg.naturalWidth > 0) {
+      // R4: imagen ya cargada (mismo src en un remonte): onload no
+      // vuelve a dispararse — montar la banda directamente
+      montarBanda();
+    }
+  }
+
+  // ── R4: vídeo panorámico sincronizado por reloj global: la posición
+  //    es la de la semilla y el currentTime esperado sale del mismo
+  //    reloj de pared; si un vídeo se desvía más de 0.5 s se corrige.
+  //    Igual que con las imágenes: si el vídeo es más chico que la
+  //    pared se repite en banda para que no haya pared vacía.
+  function montarPanoVideo(item) {
+    $panoImg.style.display = 'none';
+    var video = document.createElement('video');
+    video.className = 'pano-clon';   // mismas reglas de posición del pano
+    video.muted = true;
+    video.loop = true;
+    video.setAttribute('playsinline', 'playsinline');
+    video.preload = 'auto';
+    $panoBox.appendChild(video);
+    panoClones.push(video);          // la banda entera se limpia en montar()
+    var banda = [video];
+
+    function nuevoVideoBanda() {
+      var clon = document.createElement('video');
+      clon.className = 'pano-clon';
+      clon.muted = true;
+      clon.loop = true;
+      clon.setAttribute('playsinline', 'playsinline');
+      clon.preload = 'auto';
+      clon.src = item.url;
+      $panoBox.appendChild(clon);
+      panoClones.push(clon);
+      banda.push(clon);
+      var pr = clon.play();
+      if (pr && pr.catch) pr.catch(function () {});
+      return clon;
+    }
+
+    video.onerror = function () {
+      avisar('Vídeo panorámico no carga: ' + item.archivo, true);
+    };
+    video.onloadedmetadata = function () {
+      var screenW = window.innerWidth;
+      var bezelPx = item.marco || 0;
+      var velocidad = item.velocidad || 100;
+      var anchoPared = (screenW * TOTAL_TVS) + (bezelPx * (TOTAL_TVS - 1));
+      var offsetTv = TV_INDEX * (screenW + bezelPx);
+      var anchoVideo = video.offsetWidth || screenW;
+      var distancia = anchoPared + anchoVideo;
+      var dur = video.duration || 0;
+
+      // R4: repetir el vídeo hasta cubrir la pared (banda continua)
+      var copias = Math.max(1, Math.ceil(anchoPared / anchoVideo));
+      for (var c = 1; c < copias; c++) nuevoVideoBanda();
+
+      function animar() {
+        var ahora = Date.now() / 1000;
+        var recorrido = (ahora * velocidad) % distancia;
+        var globalX = anchoPared - recorrido;
+        var localX = globalX - offsetTv;
+        for (var k = 0; k < banda.length; k++) {
+          banda[k].style.transform = 'translate3d(' + (localX + k * anchoVideo) + 'px, 0, 0)';
+          if (dur > 0) {
+            var esperado = ahora % dur;
+            if (Math.abs(banda[k].currentTime - esperado) > 0.5) {
+              try { banda[k].currentTime = esperado; } catch (e) {}
+            }
+          }
+        }
+        panoAnim = requestAnimationFrame(animar);
+      }
+      animar();
+    };
+    video.src = item.url;
+    var arranque = video.play();
+    if (arranque && arranque.catch) arranque.catch(function () {});
   }
 
   // ── MODO NORMAL: carrusel de diapositivas con crossfade 0.8 s
@@ -197,12 +323,30 @@ PANORAMICO intactos.
     }
 
     slides.forEach(function (s, idx) {
-      var img = document.createElement('img');
-      img.src = s.url;
-      img.alt = s.archivo;
-      img.className = idx === 0 ? 'slide active' : 'slide';
-      img.onerror = function () { avisar('Imagen no carga: ' + s.archivo, true); };
-      $slides.appendChild(img);
+      var pieza;
+      if (s.tipo === 'video') {
+        // R4: diapositiva de vídeo: mudo, en bucle, sin controles;
+        // solo la pieza ACTIVA se reproduce (las demás quedan en pausa)
+        pieza = document.createElement('video');
+        pieza.muted = true;
+        pieza.loop = true;
+        pieza.setAttribute('playsinline', 'playsinline');
+        pieza.preload = 'auto';
+        pieza.src = s.url;
+      } else {
+        pieza = document.createElement('img');
+        pieza.src = s.url;
+      }
+      pieza.alt = s.archivo;
+      pieza.className = idx === 0 ? 'slide active' : 'slide';
+      pieza.onerror = function () {
+        avisar((s.tipo === 'video' ? 'Vídeo no carga: ' : 'Imagen no carga: ') + s.archivo, true);
+      };
+      $slides.appendChild(pieza);
+      if (s.tipo === 'video' && idx === 0) {
+        var arranque = pieza.play();
+        if (arranque && arranque.catch) arranque.catch(function () {});
+      }
     });
 
     var imgs = $slides.querySelectorAll('.slide');
@@ -214,6 +358,16 @@ PANORAMICO intactos.
         imgs[indice].classList.remove('active');
         indice = (indice + 1) % imgs.length;
         imgs[indice].classList.add('active');
+        // R4: solo el vídeo ACTIVO se reproduce
+        for (var p = 0; p < imgs.length; p++) {
+          if (imgs[p].tagName !== 'VIDEO') continue;
+          if (p === indice) {
+            var reanuda = imgs[p].play();
+            if (reanuda && reanuda.catch) reanuda.catch(function () {});
+          } else {
+            try { imgs[p].pause(); } catch (e) {}
+          }
+        }
         siguiente();
       }, ms);
     }

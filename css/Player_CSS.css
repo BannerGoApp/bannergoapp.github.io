@@ -7,7 +7,7 @@ RESPONSABILIDAD: Estilos del reproductor: lienzo negro a pantalla
                  completa sin scroll ni cursor, crossfade de las
                  diapositivas NORMAL, imagen panorámica sin límites
                  y badge de estado abajo a la derecha.
-VERSIÓN:         1.0
+VERSIÓN:         1.1
 DEPENDENCIAS:    Player_Script.html (usa #slide-container, .slide,
                  #pano-container, #pano-img, #status-badge)
 
@@ -18,6 +18,11 @@ transición de crossfade 0.8 s de la semilla y la imagen panorámica
 con height fija y width libre (el recorrido lo maneja el script con
 transform). Sin marcos ni bordes: el marco va EN el diseño del
 banner (MARCOPX lo compensa el recorrido, no el CSS).
+R4: nueva regla .pano-clon (banda panorámica repetida cuando la
+imagen es más chica que la pared, y vídeo panorámico): mismas
+reglas de posición que #pano-img. El recorrido lo sigue manejando
+el script con transform; los vídeos como .slide usan las mismas
+reglas del crossfade (object-fit aplica igual).
 ════════════════════════════════════════════════════════════════════*/
 
 /* Lienzo completo: negro, sin scroll, sin cursor (kiosco de TV) */
@@ -60,6 +65,19 @@ html, body {
   background-color: #000;
 }
 #pano-img {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 100vh;
+  width: auto;
+  max-width: none;
+  will-change: transform;
+}
+
+/* R4: banda panorámica — repeticiones de la imagen base cuando es
+   más chica que la pared, y vídeo panorámico: mismas reglas de
+   posición que #pano-img. El recorrido lo maneja el script. */
+.pano-clon {
   position: absolute;
   top: 0;
   left: 0;
