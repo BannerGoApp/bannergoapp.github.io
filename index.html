@@ -3,18 +3,12 @@
 ARCHIVO:         index.html
 PROYECTO:        INGeniusCloud | BannerGo
 RESPONSABILIDAD: Entrada del player de PRODUCCIÓN en GitHub Pages:
-                 lee el TV del querystring (?tv=1..5), carga los
-                 espejos css/js y consume la API JSONP del /exec.
-VERSIÓN:         1.1
-DEPENDENCIAS:    css/Player_CSS.css, js/Player_Script.js,
+                 lee el TV del querystring (?tv=1..5, parseo ES5),
+                 carga los espejos css/js y consume la API JSONP del
+                 /exec.
+VERSIÓN:         1.2
+DEPENDENCIAS:    css/Core_CSS.css, js/Core_Script.js,
                  la URL /exec del modelo GAS (pegada abajo)
-
-NOTAS:
-R2: la lectura del ?tv=N pasa de URLSearchParams (ES6+, ausente en
-navegadores de TV viejos) a parseo por regex ES5. Hallazgo del arnés
-con orden del dueño: si la línea truena, BANNERGO_TV queda sin definir
-y todos los TV caían a TV 1 (pared completa mostrando lo mismo). Los
-TV del dueño son 2018+ (raro que falle): el cambio es blindaje.
 ═════════════════════════════════════════════════════════════════════
 -->
 <!DOCTYPE html>
@@ -23,7 +17,7 @@ TV del dueño son 2018+ (raro que falle): el cambio es blindaje.
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>BannerGo · Smart TV Signage</title>
-  <link rel="stylesheet" href="css/Player_CSS.css">
+  <link rel="stylesheet" href="css/Core_CSS.css">
 </head>
 <body>
   <div id="slide-container"></div>
@@ -46,6 +40,6 @@ TV del dueño son 2018+ (raro que falle): el cambio es blindaje.
     // window.BANNERGO_DATA_URL = 'https://script.google.com/macros/s/XXXX/exec';
     window.BANNERGO_DATA_URL = 'PEGA_AQUI_TU_URL_EXEC';
   </script>
-  <script src="js/Player_Script.js"></script>
+  <script src="js/Core_Script.js"></script>
 </body>
 </html>
