@@ -14,7 +14,7 @@ RESPONSABILIDAD: Reproductor de cartelería sobre el modelo Pizarra:
                  comparado + respaldo offline en localStorage.
                  WakeLock para no dormir la pantalla. ES5 puro
                  (navegadores viejos de Smart TV).
-VERSIÓN:         1.4
+VERSIÓN:         1.5
 DEPENDENCIAS:    Core_CSS.html (estilos), Index.html (GAS: inyecta
                  window.BANNERGO_TV) o index.html (Pages: querystring
                  ?tv=N y window.BANNERGO_DATA_URL), backend
@@ -136,9 +136,11 @@ DEPENDENCIAS:    Core_CSS.html (estilos), Index.html (GAS: inyecta
 
     var tv = null;
     var lista = seccion.tvs || [];
-    for (var i = 0; i < lista.length; i++) {
-      if (String(lista[i].numero) === TV_NUMBER) { tv = lista[i]; break; }
-    }
+    // Sin NUMEROTV en la BD (el NOMBRE identifica al TV): en el modelo
+    // de pruebas el ?tv=N elige el N-ésimo TV activo de la lista; en
+    // producción por token llegará miTv directo en el payload (R8)
+    var idxTv = RAW_TV - 1;
+    if (idxTv >= 0 && idxTv < lista.length) tv = lista[idxTv];
     if (!tv) {
       avisar('Este TV no está en la tabla TVs de la BD', true);
       return;
