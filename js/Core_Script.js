@@ -3,23 +3,29 @@
 ARCHIVO:         Core_Script.html
 ESPEJO GITHUB:   github/js/Core_Script.js (subir a GitHub Pages; editar en GAS y pegar el contenido)
 PROYECTO:        INGeniusCloud | BannerGo
-RESPONSABILIDAD: Reproductor de cartelería sobre el modelo Pizarra:
-                 cada TV resuelve su ciclo (los pasos del PIPELINEJSON
-                 que lo incluyen, en orden) y reproduce sus piezas
-                 Imagen/Video/Texto — pieza de grupo (más de 1 TV)
-                 como banda continua sincronizada por reloj global y
-                 pieza individual como diapositiva con crossfade
-                 0.8 s — más marquesina de texto grande y cintillo
-                 inferior por pieza. Refresco cada 60 s por hash
-                 comparado + respaldo offline en localStorage.
-                 WakeLock para no dormir la pantalla. ES5 puro
-                 (navegadores viejos de Smart TV).
-VERSIÓN:         1.5
+RESPONSABILIDAD: CONTROL CENTRALIZADO del lado TV: en producción la
+                 URL entra sin terminación, el TV se identifica con su
+                 TOKEN (Registro_Script) y el backend devuelve su
+                 programación filtrada por cliente con miTv; en el
+                 modelo de pruebas GAS el ?tv=N elige el TV por
+                 posición. Resuelve el ciclo (pasos con SLOTS
+                 simultáneos de la PIZARRAJSON que lo incluyen, en
+                 orden) y reproduce sus piezas Imagen/Video/Marquesina
+                 — pieza de grupo (más de 1 TV) como banda continua
+                 sincronizada por reloj global y pieza individual como
+                 diapositiva con crossfade 0.8 s — más marquesina de
+                 texto grande y cintillo inferior por pieza. Refresco
+                 cada 60 s por hash comparado + respaldo offline en
+                 localStorage. WakeLock para no dormir la pantalla.
+                 ES5 puro (navegadores viejos de Smart TV).
+VERSIÓN:         1.6
 DEPENDENCIAS:    Core_CSS.html (estilos), Index.html (GAS: inyecta
-                 window.BANNERGO_TV) o index.html (Pages: querystring
-                 ?tv=N y window.BANNERGO_DATA_URL), backend
-                 obtenerDatosBannerGo() por google.script.run (modelo
-                 GAS) o JSONP del /exec (producción).
+                 window.BANNERGO_TV) o index.html (Pages: URL raíz sin
+                 terminación + window.BANNERGO_DATA_URL),
+                 Registro_Script.html (el token y la pantalla de
+                 registro), backend obtenerDatosBannerGo() /
+                 resolverPorToken() por google.script.run (modelo GAS)
+                 o JSONP del /exec (producción).
 ════════════════════════════════════════════════════════════════════*/
 
 (function () {
@@ -34,10 +40,11 @@ DEPENDENCIAS:    Core_CSS.html (estilos), Index.html (GAS: inyecta
   var ESPACIO_TILE = 300;   // px de respiro entre repeticiones de la marquesina
 
   var RAW_TV = parseInt(window.BANNERGO_TV, 10) || 1;
-  var TV_NUMBER = String(RAW_TV);
+  var TV_ETIQUETA = window.BANNERGO_TV ? String(RAW_TV) : 'TV';
 
   var hashActual = '';
   var acento = '#EA580C';   // color del énfasis *así*; setup.app.colorPrimario si existe
+  var hbPendiente = true;   // el heartbeat de carga se dispara UNA vez
   var pasos = [];           // el ciclo de ESTE TV: {post, grupo, indiceEnGrupo}
   var indicePaso = 0;
   var pasoTimer = null;
@@ -51,9 +58,10 @@ DEPENDENCIAS:    Core_CSS.html (estilos), Index.html (GAS: inyecta
   var $panoImg = document.getElementById('pano-img');
   var $cintillo = document.getElementById('cintillo');
 
-  // ── Badge de estado: TV N + mensaje; fijo = no se apaga solo
+  // ── Badge de estado: etiqueta del TV (su NOMBRE en producción) +
+  //    mensaje; fijo = no se apaga solo
   function avisar(mensaje, fijo) {
-    $badge.textContent = 'TV ' + TV_NUMBER + ' | ' + mensaje;
+    $badge.textContent = TV_ETIQUETA + ' | ' + mensaje;
     $badge.style.opacity = '1';
     clearTimeout(avisar.timer);
     if (!fijo) {
@@ -61,7 +69,9 @@ DEPENDENCIAS:    Core_CSS.html (estilos), Index.html (GAS: inyecta
     }
   }
 
-  // ── DATOS: google.script.run (modelo GAS) o JSONP (producción Pages)
+  // ── DATOS: google.script.run (modelo GAS) o JSONP (producción: la
+  //    URL raíz sin terminación + el TOKEN del TV; el heartbeat va
+  //    SOLO en la primera llamada de la carga)
   function cargarDatos(ok, fallo) {
     if (window.google && google.script && google.script.run) {
       google.script.run.withSuccessHandler(ok).withFailureHandler(fallo).obtenerDatosBannerGo();
@@ -69,10 +79,15 @@ DEPENDENCIAS:    Core_CSS.html (estilos), Index.html (GAS: inyecta
     }
     var nombre = 'BANNERGO_JSONP_' + String(Date.now());
     window[nombre] = ok;
+    var extra = '';
+    if (!window.BANNERGO_TV && window.BannerGoRegistro) {
+      extra += '&token=' + encodeURIComponent(window.BannerGoRegistro.token());
+      if (hbPendiente) { extra += '&hb=1'; hbPendiente = false; }
+    }
     var script = document.createElement('script');
     script.src = window.BANNERGO_DATA_URL +
       (window.BANNERGO_DATA_URL.indexOf('?') === -1 ? '?' : '&') +
-      'callback=' + nombre;
+      'callback=' + nombre + extra;
     script.onerror = function () { fallo(new Error('No responde el /exec')); };
     document.body.appendChild(script);
     setTimeout(function () {
@@ -84,6 +99,17 @@ DEPENDENCIAS:    Core_CSS.html (estilos), Index.html (GAS: inyecta
   // ── Ciclo: si el hash no cambió, ni un píxel se remonta (semilla)
   function recibirDatos(datos) {
     if (!datos || datos.status !== 'ok') {
+      if (datos && datos.status === 'no_registrado' && window.BannerGoRegistro) {
+        avisar('TV sin registrar', true);
+        window.BannerGoRegistro.iniciar(function () {
+          cargarDatos(recibirDatos, respaldoOffline);
+        });
+        return;
+      }
+      if (datos && datos.status === 'tv_inactivo') {
+        avisar('TV ' + (datos.message || 'inactivo en la BD'), true);
+        return;
+      }
       avisar('BD: ' + ((datos && datos.message) || 'respuesta inválida'), true);
       return;
     }
@@ -92,7 +118,8 @@ DEPENDENCIAS:    Core_CSS.html (estilos), Index.html (GAS: inyecta
       tvs: datos.tvs,
       posts: datos.posts,
       pizarra: datos.pizarra,
-      setup: datos.setup
+      setup: datos.setup,
+      miTv: datos.miTv || null
     };
     var nuevoHash = JSON.stringify(seccion);
     if (nuevoHash === hashActual) return;
@@ -135,16 +162,18 @@ DEPENDENCIAS:    Core_CSS.html (estilos), Index.html (GAS: inyecta
     }
 
     var tv = null;
-    var lista = seccion.tvs || [];
-    // Sin NUMEROTV en la BD (el NOMBRE identifica al TV): en el modelo
-    // de pruebas el ?tv=N elige el N-ésimo TV activo de la lista; en
-    // producción por token llegará miTv directo en el payload (R8)
-    var idxTv = RAW_TV - 1;
-    if (idxTv >= 0 && idxTv < lista.length) tv = lista[idxTv];
+    if (seccion.miTv && seccion.miTv.id) {
+      tv = seccion.miTv;   // producción: el backend resolvió el TOKEN
+    } else {
+      var lista = seccion.tvs || [];
+      var idxTv = RAW_TV - 1;
+      if (idxTv >= 0 && idxTv < lista.length) tv = lista[idxTv];
+    }
     if (!tv) {
       avisar('Este TV no está en la tabla TVs de la BD', true);
       return;
     }
+    TV_ETIQUETA = tv.nombre || ('TV ' + RAW_TV);
 
     var pizarra = seccion.pizarra;
     if (!pizarra || !pizarra.ciclo || !pizarra.ciclo.length) {
@@ -154,13 +183,18 @@ DEPENDENCIAS:    Core_CSS.html (estilos), Index.html (GAS: inyecta
 
     pasos = [];
     for (var c = 0; c < pizarra.ciclo.length; c++) {
-      var paso = pizarra.ciclo[c];
-      var tvsPaso = paso.tvs || [];
-      var idx = tvsPaso.indexOf(tv.id);
-      if (idx < 0) continue;
-      var post = hallarPost(seccion.posts, paso.ref);
-      if (!post) continue;   // ref rota o pieza inactiva: el paso se salta
-      pasos.push({ post: post, grupo: tvsPaso.length, indiceEnGrupo: idx });
+      var slots = pizarra.ciclo[c];
+      if (!Array.isArray(slots)) slots = [slots];   // tolera el paso simple
+      for (var s = 0; s < slots.length; s++) {
+        var slot = slots[s];
+        var tvsSlot = (slot && slot.tvs) || [];
+        var idx = tvsSlot.indexOf(tv.id);
+        if (idx < 0) continue;
+        var post = hallarPost(seccion.posts, slot.ref);
+        if (!post) continue;   // ref rota o pieza inactiva: el slot se salta
+        pasos.push({ post: post, grupo: tvsSlot.length, indiceEnGrupo: idx });
+        break;   // este TV ya encontró su slot en este paso
+      }
     }
 
     if (pasos.length === 0) {
@@ -207,7 +241,7 @@ DEPENDENCIAS:    Core_CSS.html (estilos), Index.html (GAS: inyecta
 
     if (paso.grupo > 1 || post.tipo === 'texto') limpiarSlides();
 
-    if (post.tipo === 'texto') {
+    if (post.tipo === 'marquesina' || post.tipo === 'texto') {
       montarMarquesina(post, paso);
     } else if (post.tipo === 'video') {
       if (paso.grupo > 1) montarVideoBanda(post, paso); else montarVideoSlide(post);
@@ -412,7 +446,7 @@ DEPENDENCIAS:    Core_CSS.html (estilos), Index.html (GAS: inyecta
     var tile = document.createElement('div');
     tile.className = 'texto-banda';
     tile.style.paddingRight = ESPACIO_TILE + 'px';
-    tile.appendChild(textoConAcentos(post.marquesina || post.id));
+    tile.appendChild(textoConAcentos(post.texto || post.marquesina || post.nombre || post.id));
     $panoBox.appendChild(tile);
     bandaNodos.push(tile);
 
@@ -425,7 +459,7 @@ DEPENDENCIAS:    Core_CSS.html (estilos), Index.html (GAS: inyecta
         var clon = document.createElement('div');
         clon.className = 'texto-banda';
         clon.style.paddingRight = ESPACIO_TILE + 'px';
-        clon.appendChild(textoConAcentos(post.marquesina || post.id));
+        clon.appendChild(textoConAcentos(post.texto || post.marquesina || post.nombre || post.id));
         return clon;
       }
     );

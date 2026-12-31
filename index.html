@@ -2,12 +2,16 @@
 ═════════════════════════════════════════════════════════════════════
 ARCHIVO:         index.html
 PROYECTO:        INGeniusCloud | BannerGo
-RESPONSABILIDAD: Entrada del player de PRODUCCIÓN en GitHub Pages:
-                 lee el TV del querystring (?tv=1..5, parseo ES5),
-                 carga los espejos css/js y consume la API JSONP del
-                 /exec.
-VERSIÓN:         1.3
+RESPONSABILIDAD: Entrada de la app de PRODUCCIÓN en GitHub Pages: la
+                 URL raíz (sin terminación) ES la app del TV — el TV
+                 se identifica con su token y muestra la programación
+                 de su cliente, o registra la primera vez — y
+                 ?app=Admin redirige al panel en GAS. El ?tv=N SOLO
+                 existe en el modelo de pruebas GAS: en GitHub no
+                 funciona (decisión del dueño).
+VERSIÓN:         1.4
 DEPENDENCIAS:    css/Core_CSS.css, js/Core_Script.js,
+                 js/Registro_Script.js,
                  la URL /exec del modelo GAS (pegada abajo)
 ═════════════════════════════════════════════════════════════════════
 -->
@@ -16,7 +20,7 @@ DEPENDENCIAS:    css/Core_CSS.css, js/Core_Script.js,
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>BannerTv · Smart TV Signage</title>
+  <title>BannerGo · Smart TV Signage</title>
   <link rel="stylesheet" href="css/Core_CSS.css">
 </head>
 <body>
@@ -28,19 +32,25 @@ DEPENDENCIAS:    css/Core_CSS.css, js/Core_Script.js,
   <div id="status-badge">Conectando…</div>
 
   <script>
-    // PRODUCCIÓN: los TV abren esta página (?tv=1..5) — decisión del dueño
-    // R2: parseo ES5 por regex (antes URLSearchParams, ES6+): en un
-    // navegador de TV viejo la línea truena, BANNERGO_TV queda sin
-    // definir y TODOS los TV caían a TV 1. TVs del dueño: 2018+;
-    // el cambio es blindaje a costo cero.
-    var mTv = String(location.search || '').match(/[?&]tv=(\d+)/);
-    window.BANNERGO_TV = mTv ? mTv[1] : '1';
-
-    // PEGA AQUÍ tu URL /exec del modelo GAS (la misma que probaste en la
-    // PC, SIN el ?tv=N del final). Ejemplo:
+    // PEGA AQUÍ tu URL /exec del modelo GAS (la app del TV la consume
+    // por JSONP y ?app=Admin redirige al panel que vive ahí). Ejemplo:
     // window.BANNERGO_DATA_URL = 'https://script.google.com/macros/s/XXXX/exec';
     window.BANNERGO_DATA_URL = 'PEGA_AQUI_TU_URL_EXEC';
+
+    // ROUTING (ES5): ?app=Admin (mayúsculas indistintas) → el panel en
+    // GAS. La URL raíz NO lleva terminación: es la app del TV. El
+    // ?tv=N no existe en GitHub (solo en el modelo de pruebas GAS).
+    var mApp = String(location.search || '').match(/[?&]app=([^&]*)/);
+    if (mApp && decodeURIComponent(mApp[1]).toLowerCase() === 'admin') {
+      if (window.BANNERGO_DATA_URL.indexOf('PEGA_AQUI') === -1) {
+        location.replace(window.BANNERGO_DATA_URL + '?app=admin');
+      } else {
+        document.getElementById('status-badge').textContent =
+          'Configura la URL /exec en index.html (BANNERGO_DATA_URL)';
+      }
+    }
   </script>
+  <script src="js/Registro_Script.js"></script>
   <script src="js/Core_Script.js"></script>
 </body>
 </html>
